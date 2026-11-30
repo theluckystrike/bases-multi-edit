@@ -18,6 +18,7 @@ export default class BasesMultiEditPlugin extends Plugin {
 	undoNoticeShown = false;
 	private stopped = false;
 	readonly dialogs = new Set<Modal>();
+	readonly views = new Set<EditView>();
 	readonly generation = `${Date.now()}-${Math.random()}`;
 	async onload(): Promise<void> {
 		// First: "What's new" reads its state before the settings load (packages/hello). It does not wait.
@@ -41,7 +42,8 @@ export default class BasesMultiEditPlugin extends Plugin {
 			this.registerInterval(window.setInterval(() => void pro.refresh(), 6 * 60 * 60 * 1000));
 		});
 	}
-	onunload(): void { this.stopped = true; for (const dialog of this.dialogs) dialog.close(); this.dialogs.clear(); bindPro(null); this.history = []; }
+	onunload(): void { this.stopped = true; for (const dialog of this.dialogs) dialog.close(); this.dialogs.clear(); this.views?.clear(); bindPro(null); this.history = []; }
+	private flushViews(): void { if (this.views) for (const view of this.views) view.flush(); }
 	/** Refresh Bases tabs that still hold the previous plugin instance after an update. */
 	async reopenStaleViews(): Promise<void> {
 		for (const leaf of this.app.workspace.getLeavesOfType('bases')) {
@@ -81,7 +83,7 @@ export default class BasesMultiEditPlugin extends Plugin {
 			// Free keeps one batch: a new apply for the skipped notes replaces it.
 			const hint = result.skipped.length && !isPro() ? '\nUndo the batch first if you need it.' : '';
 			return `${result.completed.length} ${result.completed.length === 1 ? 'note' : 'notes'} changed. ${result.skipped.length} skipped.\n${result.skipped.join('\n')}${hint}`;
-		} finally { this.busy = false; }
+		} finally { this.busy = false; this.flushViews(); }
 	}
 	async undo(): Promise<string> {
 		if (this.busy || !this.history.length) return 'No batch to undo.';
@@ -94,7 +96,7 @@ export default class BasesMultiEditPlugin extends Plugin {
 			if (!batch.changes.length) this.history.pop();
 			const message = `${result.completed.length} ${result.completed.length === 1 ? 'note' : 'notes'} restored. ${result.skipped.length} skipped.\n${result.skipped.join('\n')}`;
 			new Notice(message); return message;
-		} finally { this.busy = false; }
+		} finally { this.busy = false; this.flushViews(); }
 	}
 	async saveAction(action: Action): Promise<void> {
 		if (!isPro()) throw new Error('Saved actions require Pro.');

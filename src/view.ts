@@ -9,9 +9,11 @@ export class EditView extends BasesView {
 	type = VIEW_ID;
 	selected = new Set<string>();
 	private root: HTMLElement;
-	constructor(controller: QueryController, container: HTMLElement, private readonly plugin: BasesMultiEditPlugin) { super(controller); this.root = container.createDiv({ cls: 'bme-table-view' }); this.root.dataset.bmeGeneration = plugin.generation; }
-	onunload(): void { this.selected.clear(); this.root.empty(); }
-	onDataUpdated(): void { this.render(); }
+	private dirty = false;
+	constructor(controller: QueryController, container: HTMLElement, private readonly plugin: BasesMultiEditPlugin) { super(controller); this.root = container.createDiv({ cls: 'bme-table-view' }); this.root.dataset.bmeGeneration = plugin.generation; plugin.views.add(this); }
+	onunload(): void { this.plugin.views.delete(this); this.selected.clear(); this.root.empty(); }
+	onDataUpdated(): void { if (this.plugin.busy) { this.dirty = true; return; } this.dirty = false; this.render(); }
+	flush(): void { if (!this.dirty || this.plugin.busy) return; this.dirty = false; this.render(); }
 	render(): void {
 		if (!this.data) return;
 		const rows = this.data.data.filter(e => e.file.extension === 'md');
@@ -70,8 +72,9 @@ export class EditModal extends Modal {
 			preview.setText('Reading selected notes…');
 			const action = { ...this.action };
 			try {
+				const visible = this.visiblePaths ? new Set(this.visiblePaths()) : null;
 				const { changes, messages } = await previewChanges(this.paths, action, async path => {
-					if (this.visiblePaths && !this.visiblePaths().includes(path)) throw new Error('Note is no longer in the current query.');
+					if (visible && !visible.has(path)) throw new Error('Note is no longer in the current query.');
 					const file = this.app.vault.getFileByPath(path);
 					if (!file || file.extension !== 'md') throw new Error('Markdown note no longer exists.');
 					const content = await this.app.vault.read(file); const info = getFrontMatterInfo(content);
