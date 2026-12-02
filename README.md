@@ -83,25 +83,22 @@ After a minor or major update, this plugin opens one What's new tab in the backg
 
 The settings tab explains how to open the editing view and shows the optional Pro offer and GitHub Sponsors account controls.
 
-The command palette also provides Undo the last bulk edit when a batch is available. You can assign a hotkey in Obsidian's Hotkeys settings. No hotkeys are assigned by default.
-
 ## FAQ
 
 ### Does this use the built-in table's selection?
 
 It supplies its own Bases table view through the public API. Switch to Multi-row edit to use its checkboxes. It does not read private selection state from the built-in table.
 
-### Can I edit file names or formula columns?
+## NoteMods Pro
 
-No. Those columns are visible for context but are read-only here. The property field accepts plain top-level note property names. Nested property paths, dots, colons, and unsafe object keys are rejected.
+One sponsorship unlocks Pro in this plugin and across the full NoteMods collection. Lock in the $15 lifetime tier on [GitHub Sponsors](https://github.com/sponsors/theluckystrike) before December 31, when the lifetime price moves from $15 to $29.
 
-### What happens to hidden notes?
+| Plan | Price | Included |
+| --- | --- | --- |
+| Free | $0 | Core features with no account required |
+| NoteMods Pro | $5 monthly or $15 lifetime through Dec 31 ($29 after) | All Pro features in this plugin and every NoteMods plugin |
 
-Preview checks that each selected note still belongs to the current query and skips hidden notes.
-
-### Does removing the product remove my data?
-
-Property edits are ordinary note frontmatter. Saved action definitions are in the plugin's local data file.
+Explore the [NoteMods starter vault](https://notemods.com/starter-vault/) or use the [quick install guide](https://notemods.com/install-now/) to get set up in minutes.
 
 ## Payment, account and network
 
