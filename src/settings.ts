@@ -1,7 +1,6 @@
 import { PluginSettingTab, type SettingDefinitionItem, type App, type Setting } from 'obsidian';
-import { sponsorUrl } from './license/index';
-import { fillAccountSetting, proNoticeKind, renderProValueCard } from './license/github-obsidian';
-import { PRO_UI, SPONSORS, isPro } from './pro';
+import { fillAccountSetting, fillGetProSetting, proNoticeKind, renderProValueCard } from './license/github-obsidian';
+import { PRO_UI } from './pro';
 import { validateAction, type Action } from './edit';
 import type BasesMultiEditPlugin from './main';
 import { helloSettingItems } from './hello/settings';
@@ -32,7 +31,7 @@ export class BulkSettingsTab extends PluginSettingTab {
 		return [
 			{ name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'bases-multi-edit', surface: 'settings', detail: PRO_UI.proSummary }); } },
 			{ name: 'Bulk editing', desc: 'Choose Multi-row edit in the Bases view menu. Select rows, preview a property change, then apply. Undo is available for this session.' },
-			{ name: 'Get pro', desc: isPro() ? 'Pro is active.' : `${PRO_UI.proSummary} `, render: setting => { if (!isPro()) setting.descEl.createEl('a', { text: 'Pro: $15 one time or $5 a month', href: sponsorUrl({ ...SPONSORS, source: 'bases-multi-edit' }) }); } },
+			{ name: 'Get pro', render: setting => this.plugin.pro ? fillGetProSetting(setting, this.plugin.pro, PRO_UI) : undefined },
 			{ name: 'GitHub account', render: setting => this.plugin.pro ? fillAccountSetting(setting, this.plugin.pro, PRO_UI) : undefined },
 			{ name: 'Saved bulk actions', desc: `${this.plugin.settings.actions.length} actions stored locally.`, render: setting => { setting.addButton(b => b.setButtonText('Clear saved actions').onClick(async () => { this.plugin.settings.actions = []; await this.plugin.saveData(this.plugin.settings); this.update(); })); } },
 		];
