@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChanges, field, transform, writeField, type Action } from '../src/edit';
+import { applyChanges, equal, field, inputValue, transform, writeField, type Action } from '../src/edit';
 import { previewChanges, FRONTMATTER_WARNING, VALUE_DESCRIPTION } from '../src/preview';
 const action = (patch: Partial<Action> = {}): Action => ({ property: 'tags', operation: 'append', type: 'list', input: '["review"]', ...patch });
 
@@ -50,4 +50,10 @@ describe('preview isolates note failures',()=>{
  it('invalid action input fails before reading any note',async()=>{let reads=0;await expect(previewChanges(['a'],action({input:'bad JSON'}),async()=>{reads++;return {};})).rejects.toThrow('JSON list');expect(reads).toBe(0);});
  it('keeps unchanged notes out of the apply count',async()=>{const p=await previewChanges(['a'],action(),async()=>({tags:['review']}));expect(p.changes).toEqual([]);expect(p.messages[0]).toContain('(unchanged)');});
  it('discloses YAML formatting and value-only undo',()=>{expect(FRONTMATTER_WARNING).toContain('re-serialize frontmatter');expect(FRONTMATTER_WARNING).toContain('YAML comments');expect(FRONTMATTER_WARNING).toContain('Undo restores property values');});
+ it('normalizes -0 numeric input to 0',()=>{expect(Object.is(inputValue({property:'score',operation:'set',type:'number',input:'-0'}),0)).toBe(true);});
+ it('distinguishes NaN from null in field equality checks',()=>{expect(equal({exists:true,value:NaN},{exists:true,value:null})).toBe(false);expect(equal({exists:true,value:NaN},{exists:true,value:NaN})).toBe(true);});
+ it('treats an existing key with undefined value as empty for list operations',()=>{
+  expect(transform({exists:true,value:undefined},action())).toEqual({exists:true,value:['review']});
+  expect(transform({exists:true,value:undefined},action({operation:'replace-items',find:'["old"]',input:'["new"]'}))).toEqual({exists:true,value:undefined});
+ });
 });

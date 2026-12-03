@@ -177,4 +177,16 @@ describe('replace list items input', () => {
 		await p.saveAction(replace({}));
 		expect(p.settings.actions).toEqual([replace({})]);
 	});
+	it('handles uppercase .MD extensions and missing file stat safely', async () => {
+		const v = vault(1);
+		const app = {
+			vault: { getFileByPath: (path: string) => v.notes.has(path) ? { path, extension: 'MD', stat: undefined } : null },
+			fileManager: { processFrontMatter: (file: { path: string }, fn: (data: Record<string, unknown>) => void) => v.processFrontMatter(file.path, fn) },
+		};
+		const p = Object.assign(Object.create(BasesMultiEditPlugin.prototype), { app, settings: { actions: [] }, history: [], busy: false, stopped: false, dialogs: new Set() }) as BasesMultiEditPlugin;
+		expect(p.stamp('Notes/0.md')).toBeNull();
+		const preview = await previewChanges(['Notes/0.md'], tagAction(), async path => structuredClone(v.notes.get(path)!.data));
+		const msg = await p.apply(tagAction(), preview.changes);
+		expect(msg).toContain('1 note changed. 0 skipped.');
+	});
 });

@@ -17,7 +17,7 @@ export function inputValue(action: Action): PropertyValue {
 	if (action.type === 'number') {
 		const n = Number(action.input);
 		if (!/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(action.input) || !Number.isFinite(n)) throw new Error('Enter a finite decimal number.');
-		return n;
+		return n === 0 ? 0 : n;
 	}
 	if (action.type === 'checkbox') {
 		if (!['true', 'false'].includes(action.input)) throw new Error('Enter true or false.');
@@ -50,7 +50,14 @@ export function field(data: Record<string, unknown>, key: string): Field {
 	const resolved = propertyKey(data, key);
 	return Object.prototype.hasOwnProperty.call(data, resolved) ? { exists: true, value: structuredClone(data[resolved]) } : { exists: false };
 }
-export function equal(a: Field, b: Field): boolean { return a.exists === b.exists && (!a.exists || JSON.stringify(a.value) === JSON.stringify(b.value)); }
+export function equal(a: Field, b: Field): boolean {
+	if (a.exists !== b.exists) return false;
+	if (!a.exists) return true;
+	const aNaN = typeof a.value === 'number' && Number.isNaN(a.value);
+	const bNaN = typeof b.value === 'number' && Number.isNaN(b.value);
+	if (aNaN || bNaN) return aNaN && bNaN;
+	return JSON.stringify(a.value) === JSON.stringify(b.value);
+}
 export function transform(before: Field, action: Action): Field {
 	validateAction(action);
 	if (action.operation === 'remove-property') return { exists: false };
@@ -59,7 +66,7 @@ export function transform(before: Field, action: Action): Field {
 	if (!Array.isArray(value)) throw new Error('Append, remove and replace items require the list type.');
 	const find = action.operation === 'replace-items' ? findItems(action) : [];
 	if (action.operation === 'replace-items' && !value.length) throw new Error('Enter at least one new item in Value, for example ["done"].');
-	const existing = !before.exists || before.value === null ? [] : before.value;
+	const existing = !before.exists || before.value === null || before.value === undefined ? [] : before.value;
 	const old = Array.isArray(existing) ? existing : isAtom(existing) ? [existing] : null;
 	if (!old || !old.every(isAtom)) throw new Error('The existing property must be empty, a simple value or a simple list.');
 	if (action.operation === 'replace-items') return replaceItems(before, old, find, value, action.property.toLowerCase() === 'tags');
@@ -74,7 +81,7 @@ function tagKey(value: Atom): Atom { return typeof value === 'string' ? value.re
 function replaceItems(before: Field, old: Atom[], find: Atom[], items: Atom[], tags: boolean): Field {
 	const key = tags ? tagKey : (v: Atom) => v;
 	const has = (list: Atom[], v: Atom) => list.some(x => key(x) === key(v));
-	if (!before.exists || before.value === null || !old.some(v => has(find, v))) return before.exists ? { exists: true, value: structuredClone(before.value) } : { exists: false };
+	if (!before.exists || before.value === null || before.value === undefined || !old.some(v => has(find, v))) return before.exists ? { exists: true, value: structuredClone(before.value) } : { exists: false };
 	// New tags are written without "#", as core writes them.
 	const adds = tags ? items.map(v => typeof v === 'string' ? v.replace(/^#/, '') : v) : items;
 	const kept = old.filter(v => !has(find, v)), out: Atom[] = [];

@@ -5,18 +5,22 @@ import { previewChanges, FIND_DESCRIPTION, FRONTMATTER_WARNING, VALUE_DESCRIPTIO
 import { isPro, proNotice, SAVE_LEAD } from './pro';
 export const VIEW_ID = 'bases-multi-edit';
 export function pruneSelection(selected: Set<string>, visible: string[]): void { const allowed = new Set(visible); for (const path of selected) if (!allowed.has(path)) selected.delete(path); }
+function isMarkdownFile(file: { extension?: string } | null | undefined): boolean {
+	return typeof file?.extension === 'string' && file.extension.toLowerCase() === 'md';
+}
 export class EditView extends BasesView {
 	type = VIEW_ID;
 	selected = new Set<string>();
 	private root: HTMLElement;
 	private dirty = false;
+	private unloaded = false;
 	constructor(controller: QueryController, container: HTMLElement, private readonly plugin: BasesMultiEditPlugin) { super(controller); this.root = container.createDiv({ cls: 'bme-table-view' }); this.root.dataset.bmeGeneration = plugin.generation; plugin.views.add(this); }
-	onunload(): void { this.plugin.views.delete(this); this.selected.clear(); this.root.empty(); }
-	onDataUpdated(): void { if (this.plugin.busy) { this.dirty = true; return; } this.dirty = false; this.render(); }
-	flush(): void { if (!this.dirty || this.plugin.busy) return; this.dirty = false; this.render(); }
+	onunload(): void { this.unloaded = true; this.dirty = false; this.plugin.views.delete(this); this.selected.clear(); this.root.empty(); }
+	onDataUpdated(): void { if (this.unloaded) return; if (this.plugin.busy) { this.dirty = true; return; } this.dirty = false; this.render(); }
+	flush(): void { if (this.unloaded || !this.dirty || this.plugin.busy) return; this.dirty = false; this.render(); }
 	render(): void {
-		if (!this.data) return;
-		const rows = this.data.data.filter(e => e.file.extension === 'md');
+		if (this.unloaded || !this.data) return;
+		const rows = (this.data.data ?? []).filter(e => isMarkdownFile(e?.file));
 		pruneSelection(this.selected, rows.map(e => e.file.path));
 		this.root.empty();
 		const bar = this.root.createDiv({ cls: 'bme-toolbar' });
@@ -25,13 +29,13 @@ export class EditView extends BasesView {
 		bar.createEl('button', { text: 'Clear' }).onclick = () => { this.selected.clear(); this.render(); };
 		const edit = bar.createEl('button', { text: 'Edit selected', cls: 'mod-cta' });
 		edit.disabled = !this.selected.size;
-		edit.onclick = () => new EditModal(this.app, this.plugin, [...this.selected], () => this.data.data.map(e => e.file.path)).open();
+		edit.onclick = () => new EditModal(this.app, this.plugin, [...this.selected], () => (this.data?.data ?? []).map(e => e.file.path)).open();
 		const undo = bar.createEl('button', { text: 'Undo last batch' });
 		undo.onclick = async () => { await this.plugin.undo(); };
 		this.root.createEl('p', { cls: 'bme-hint', text: 'Selection stays in this view. The current query supplies filters and sort. File and formula columns are read-only.' });
 		const table = this.root.createEl('table');
 		const head = table.createEl('thead').createEl('tr');
-		const columns = this.config.getOrder();
+		const columns = this.config.getOrder() ?? [];
 		head.createEl('th', { text: 'Select' }); head.createEl('th', { text: 'Note' });
 		for (const col of columns) head.createEl('th', { text: this.config.getDisplayName(col) });
 		const body = table.createEl('tbody');
@@ -76,7 +80,7 @@ export class EditModal extends Modal {
 				const { changes, messages } = await previewChanges(this.paths, action, async path => {
 					if (visible && !visible.has(path)) throw new Error('Note is no longer in the current query.');
 					const file = this.app.vault.getFileByPath(path);
-					if (!file || file.extension !== 'md') throw new Error('Markdown note no longer exists.');
+					if (!file || !isMarkdownFile(file)) throw new Error('Markdown note no longer exists.');
 					const content = await this.app.vault.read(file); const info = getFrontMatterInfo(content);
 					const parsed: unknown = info.exists ? (parseYaml(info.frontmatter) ?? {}) : {};
 					if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`Invalid properties: ${path}`);

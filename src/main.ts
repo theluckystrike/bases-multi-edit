@@ -42,12 +42,13 @@ export default class BasesMultiEditPlugin extends Plugin {
 			this.registerInterval(window.setInterval(() => void pro.refresh(), 6 * 60 * 60 * 1000));
 		});
 	}
-	onunload(): void { this.stopped = true; for (const dialog of this.dialogs) dialog.close(); this.dialogs.clear(); this.views?.clear(); bindPro(null); this.history = []; }
+	onunload(): void { this.stopped = true; for (const dialog of [...this.dialogs]) dialog.close(); this.dialogs.clear(); this.views?.clear(); this.pro = null; bindPro(null); this.history = []; }
 	private flushViews(): void { if (this.views) for (const view of this.views) view.flush(); }
 	/** Refresh Bases tabs that still hold the previous plugin instance after an update. */
 	async reopenStaleViews(): Promise<void> {
 		for (const leaf of this.app.workspace.getLeavesOfType('bases')) {
-			const root = leaf.view.containerEl.querySelector<HTMLElement>('.bme-table-view');
+			if (this.stopped) return;
+			const root = leaf.view?.containerEl?.querySelector<HTMLElement>('.bme-table-view');
 			if (!root || root.dataset.bmeGeneration === this.generation) continue;
 			const state = leaf.getViewState();
 			await leaf.setViewState({ type: 'empty' });
@@ -57,12 +58,12 @@ export default class BasesMultiEditPlugin extends Plugin {
 	/** File state from the vault index, read before the preview and again before each write. */
 	stamp(path: string): Stamp | null {
 		const file = this.app.vault.getFileByPath(path);
-		return file ? { mtime: file.stat.mtime, size: file.stat.size } : null;
+		return file?.stat ? { mtime: file.stat.mtime, size: file.stat.size } : null;
 	}
 	store(): Store { return { stamp: path => this.stamp(path), update: async (path, callback) => {
 		if (this.stopped) throw new Error('The plugin was unloaded.');
 		const file = this.app.vault.getFileByPath(path);
-		if (!file || file.extension !== 'md') throw new Error('Markdown note no longer exists');
+		if (!file || file.extension.toLowerCase() !== 'md') throw new Error('Markdown note no longer exists');
 		await this.app.fileManager.processFrontMatter(file, callback);
 	} }; }
 	async apply(action: Action, changes: Change[]): Promise<string> {
