@@ -17,7 +17,7 @@ export const SPONSORS: SponsorsConfig = {
 
 export const PRO_UI = {
  proSummary: 'Pro adds saved bulk actions and 20 session undo batches.',
- priceText: '$15 one time or $5 a month.',
+ priceText: '$29 once or $9 a month.',
 };
 
 let manager: SponsorsManager | null = null;
