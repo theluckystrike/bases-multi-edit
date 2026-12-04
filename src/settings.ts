@@ -29,7 +29,23 @@ export class BulkSettingsTab extends PluginSettingTab {
 
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		return [
-			{ name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'bases-multi-edit', surface: 'settings', detail: PRO_UI.proSummary }); } },
+			{
+				name: 'Pro catalog value',
+				visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch',
+				render: (setting: Setting) => {
+					setting.settingEl.empty();
+					renderProValueCard(setting.settingEl, {
+						pluginId: 'bases-multi-edit',
+						surface: 'settings',
+						detail: PRO_UI.proSummary,
+						proFeatures: [
+							'Save up to 50 reusable bulk property actions locally',
+							'Reload saved actions from the edit dialog picker for any row selection',
+							'Keep up to 20 session undo batches with conflict-safe rollback',
+						],
+					});
+				},
+			},
 			{ name: 'Bulk editing', desc: 'Choose Multi-row edit in the Bases view menu. Select rows, preview a property change, then apply. Undo is available for this session.' },
 			{ name: 'Get pro', render: setting => this.plugin.pro ? fillGetProSetting(setting, this.plugin.pro, PRO_UI) : undefined },
 			{ name: 'GitHub account', render: setting => this.plugin.pro ? fillAccountSetting(setting, this.plugin.pro, PRO_UI) : undefined },
