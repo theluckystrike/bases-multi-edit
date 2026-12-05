@@ -5,6 +5,19 @@ import { previewChanges, FIND_DESCRIPTION, FRONTMATTER_WARNING, VALUE_DESCRIPTIO
 import { isPro, proNotice, SAVE_LEAD } from './pro';
 export const VIEW_ID = 'bases-multi-edit';
 export function pruneSelection(selected: Set<string>, visible: string[]): void { const allowed = new Set(visible); for (const path of selected) if (!allowed.has(path)) selected.delete(path); }
+export function applyRangeSelection(selected: Set<string>, visible: string[], anchor: string | null, target: string, checked: boolean): void {
+	const targetIndex = visible.indexOf(target);
+	const anchorIndex = anchor ? visible.indexOf(anchor) : -1;
+	if (targetIndex < 0) return;
+	const start = anchorIndex >= 0 ? Math.min(anchorIndex, targetIndex) : targetIndex;
+	const end = anchorIndex >= 0 ? Math.max(anchorIndex, targetIndex) : targetIndex;
+	for (let i = start; i <= end; i++) {
+		const path = visible[i];
+		if (!path) continue;
+		if (checked) selected.add(path);
+		else selected.delete(path);
+	}
+}
 function isMarkdownFile(file: { extension?: string } | null | undefined): boolean {
 	return typeof file?.extension === 'string' && file.extension.toLowerCase() === 'md';
 }
@@ -14,36 +27,68 @@ export class EditView extends BasesView {
 	private root: HTMLElement;
 	private dirty = false;
 	private unloaded = false;
+	private lastAnchorPath: string | null = null;
 	constructor(controller: QueryController, container: HTMLElement, private readonly plugin: BasesMultiEditPlugin) { super(controller); this.root = container.createDiv({ cls: 'bme-table-view' }); this.root.dataset.bmeGeneration = plugin.generation; plugin.views.add(this); }
-	onunload(): void { this.unloaded = true; this.dirty = false; this.plugin.views.delete(this); this.selected.clear(); this.root.empty(); }
+	onunload(): void { this.unloaded = true; this.dirty = false; this.lastAnchorPath = null; this.plugin.views.delete(this); this.selected.clear(); this.root.empty(); }
 	onDataUpdated(): void { if (this.unloaded) return; if (this.plugin.busy) { this.dirty = true; return; } this.dirty = false; this.render(); }
 	flush(): void { if (this.unloaded || !this.dirty || this.plugin.busy) return; this.dirty = false; this.render(); }
 	render(): void {
 		if (this.unloaded || !this.data) return;
 		const rows = (this.data.data ?? []).filter(e => isMarkdownFile(e?.file));
-		pruneSelection(this.selected, rows.map(e => e.file.path));
+		const visiblePaths = rows.map(e => e.file.path);
+		pruneSelection(this.selected, visiblePaths);
+		if (this.lastAnchorPath && !visiblePaths.includes(this.lastAnchorPath)) this.lastAnchorPath = null;
 		this.root.empty();
 		const bar = this.root.createDiv({ cls: 'bme-toolbar' });
-		const count = bar.createSpan({ text: `${this.selected.size} of ${rows.length} selected` });
-		bar.createEl('button', { text: 'Select visible' }).onclick = () => { rows.forEach(e => this.selected.add(e.file.path)); this.render(); };
-		bar.createEl('button', { text: 'Clear' }).onclick = () => { this.selected.clear(); this.render(); };
-		const edit = bar.createEl('button', { text: 'Edit selected', cls: 'mod-cta' });
+		const count = bar.createSpan({ text: `${this.selected.size} of ${rows.length} selected`, attr: { 'aria-live': 'polite' } });
+		const selectAll = bar.createEl('button', { text: 'Select visible', type: 'button' });
+		selectAll.disabled = rows.length === 0 || this.selected.size === rows.length;
+		selectAll.onclick = () => { rows.forEach(e => this.selected.add(e.file.path)); this.render(); };
+		const clear = bar.createEl('button', { text: 'Clear', type: 'button' });
+		clear.disabled = !this.selected.size;
+		clear.onclick = () => { this.selected.clear(); this.lastAnchorPath = null; this.render(); };
+		const edit = bar.createEl('button', { text: 'Edit selected', cls: 'mod-cta', type: 'button' });
 		edit.disabled = !this.selected.size;
 		edit.onclick = () => new EditModal(this.app, this.plugin, [...this.selected], () => (this.data?.data ?? []).map(e => e.file.path)).open();
-		const undo = bar.createEl('button', { text: 'Undo last batch' });
+		const undo = bar.createEl('button', { text: 'Undo last batch', type: 'button' });
 		undo.onclick = async () => { await this.plugin.undo(); };
-		this.root.createEl('p', { cls: 'bme-hint', text: 'Selection stays in this view. The current query supplies filters and sort. File and formula columns are read-only.' });
+		this.root.createEl('p', { cls: 'bme-hint', text: 'Selection stays in this view. Shift-click selects a range. The current query supplies filters and sort. File and formula columns are read-only.' });
 		const table = this.root.createEl('table');
 		const head = table.createEl('thead').createEl('tr');
 		const columns = this.config.getOrder() ?? [];
 		head.createEl('th', { text: 'Select' }); head.createEl('th', { text: 'Note' });
 		for (const col of columns) head.createEl('th', { text: this.config.getDisplayName(col) });
 		const body = table.createEl('tbody');
+		const rowRefs: Array<{ path: string; row: HTMLTableRowElement; checkbox: HTMLInputElement }> = [];
+		const syncToolbar = () => {
+			count.setText(`${this.selected.size} of ${rows.length} selected`);
+			edit.disabled = !this.selected.size;
+			clear.disabled = !this.selected.size;
+			selectAll.disabled = rows.length === 0 || this.selected.size === rows.length;
+		};
 		for (const entry of rows) {
 			const row = body.createEl('tr');
 			const checkbox = row.createEl('td').createEl('input', { type: 'checkbox' });
 			checkbox.checked = this.selected.has(entry.file.path); row.toggleClass('bme-selected', checkbox.checked); checkbox.setAttribute('aria-label', `Select ${entry.file.path}`);
-			checkbox.onchange = () => { row.toggleClass('bme-selected', checkbox.checked); if (checkbox.checked) this.selected.add(entry.file.path); else this.selected.delete(entry.file.path); count.setText(`${this.selected.size} of ${rows.length} selected`); edit.disabled = !this.selected.size; };
+			rowRefs.push({ path: entry.file.path, row, checkbox });
+			let shiftClick = false;
+			checkbox.addEventListener('click', (evt) => { shiftClick = evt.shiftKey; });
+			checkbox.onchange = () => {
+				if (shiftClick && this.lastAnchorPath) {
+					applyRangeSelection(this.selected, visiblePaths, this.lastAnchorPath, entry.file.path, checkbox.checked);
+					for (const ref of rowRefs) {
+						const on = this.selected.has(ref.path);
+						ref.checkbox.checked = on;
+						ref.row.toggleClass('bme-selected', on);
+					}
+				} else {
+					row.toggleClass('bme-selected', checkbox.checked);
+					if (checkbox.checked) this.selected.add(entry.file.path); else this.selected.delete(entry.file.path);
+				}
+				shiftClick = false;
+				this.lastAnchorPath = entry.file.path;
+				syncToolbar();
+			};
 			const link = row.createEl('td').createEl('a', { text: entry.file.basename, href: '#' });
 			link.onclick = e => { e.preventDefault(); void this.plugin.openNote(entry.file); };
 			for (const col of columns) row.createEl('td', { text: entry.getValue(col)?.toString() ?? '' });
@@ -56,8 +101,8 @@ export class EditModal extends Modal {
 	constructor(app: App, private readonly plugin: BasesMultiEditPlugin, private readonly paths: string[], private readonly visiblePaths?: () => string[]) { super(app); }
 	onOpen(): void { this.plugin.dialogs.add(this); this.form(); }
 	form(): void {
-		this.contentEl.empty(); this.setTitle(`Edit ${this.paths.length} selected notes`);
-		const preview = this.contentEl.createDiv({ cls: 'bme-preview' });
+		this.contentEl.empty(); this.setTitle(`Edit ${this.paths.length} selected ${this.paths.length === 1 ? 'note' : 'notes'}`);
+		const preview = this.contentEl.createDiv({ cls: 'bme-preview', attr: { 'aria-live': 'polite' } });
 		const invalidate = () => { this.revision++; preview.empty(); };
 		new Setting(this.contentEl).setName('Property').setDesc('Top-level note property only.').addText(t => t.setValue(this.action.property).onChange(v => { this.action.property = v; invalidate(); }));
 		let find: Setting | null = null;
