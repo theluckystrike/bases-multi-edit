@@ -120,11 +120,11 @@ Visit [NoteMods](https://notemods.com/) for product information. Report bugs in 
 
 Build from source with `npm ci`, `npm run build`, and `npm test`. The source and tests are licensed under MIT.
 
-## Thirty-second quickstart
+## 30-second workflow quickstart
 
-1. Open Obsidian Settings, select Community plugins, and enable Bases Multi Edit.
-2. Open the Bases Multi Edit settings tab to review default vault options.
-3. Run the main command from the Obsidian command palette to test it on any note.
+1. Open any Base in Obsidian and switch to the Multi-row edit view to display row checkboxes next to your query results.
+2. Check the notes you want to change (or pick Select visible), click Edit selected, and enter the target property, operation, type, and value.
+3. Click Preview changes to inspect every note's old and new value before anything writes, then click Apply and use Undo last batch anytime in that session.
 
 ## Free and Pro comparison
 
@@ -139,3 +139,7 @@ Build from source with `npm ci`, `npm run build`, and `npm test`. The source and
 - [Subscribe monthly ($9/mo, cancel anytime)](https://github.com/sponsors/theluckystrike/sponsorships?sponsor=theluckystrike&tier_id=690564&frequency=recurring)
 - [Try 60 free Obsidian browser tools](https://notemods.com/tools/)
 - [Download 35 Obsidian Starter Vaults](https://notemods.com/starter-vault/)
+
+## Need a custom Obsidian plugin for work
+
+If your team needs a vault workflow built to spec, [NoteMods Custom](https://notemods.com/custom/) offers a $199 tweak, a $999 sprint, and a $9,999 same-day dedicated build. For ready-made upgrades across every NoteMods plugin, [NoteMods Pro](https://notemods.com/pro/) is $9/mo monthly or $29 lifetime.
