@@ -3,12 +3,14 @@ import { App } from 'obsidian-test-mocks/obsidian';
 // The mock library has no BasesView runtime class; supply only the public base class for pure selection tests.
 vi.mock('obsidian', async importOriginal => { const original=await importOriginal<Record<string,unknown>>(); return {...original,BasesView:class {}}; });
 let prune: typeof import('../src/view').pruneSelection;
+let invert: typeof import('../src/view').invertSelection;
 let applyRange: typeof import('../src/view').applyRangeSelection;
 let EditViewCtor: typeof import('../src/view').EditView;
 let EditModalCtor: typeof import('../src/view').EditModal;
 beforeAll(async()=> {
  const mod = await import('../src/view');
  prune = mod.pruneSelection;
+ invert = mod.invertSelection;
  applyRange = mod.applyRangeSelection;
  EditViewCtor = mod.EditView;
  EditModalCtor = mod.EditModal;
@@ -34,6 +36,25 @@ describe('shift-click range selection', () => {
   const selected = new Set<string>();
   applyRange(selected, visible, null, 'c.md', true);
   expect([...selected]).toEqual(['c.md']);
+ });
+});
+
+describe('invert selection', () => {
+ const visible = ['a.md', 'b.md', 'c.md'];
+ it('selects all visible rows when none are selected', () => {
+  const selected = new Set<string>();
+  invert(selected, visible);
+  expect([...selected]).toEqual(visible);
+ });
+ it('flips a partial selection and drops hidden paths', () => {
+  const selected = new Set(['a.md', 'hidden.md']);
+  invert(selected, visible);
+  expect([...selected]).toEqual(['b.md', 'c.md']);
+ });
+ it('clears selection when all visible rows are selected', () => {
+  const selected = new Set(visible);
+  invert(selected, visible);
+  expect(selected.size).toBe(0);
  });
 });
 
@@ -87,6 +108,29 @@ describe('view and modal accessibility', () => {
   checkbox!.checked = true;
   checkbox!.dispatchEvent(new Event('change'));
   expect(row?.getAttribute('aria-selected')).toBe('true');
+  view.onunload();
+ });
+
+ it('flips selected rows when Invert selection is clicked and disables it when empty', () => {
+  const empty = makeView([], 0);
+  const emptyInvert = Array.from(empty.container.querySelectorAll('button')).find((b) => b.textContent === 'Invert selection');
+  expect(emptyInvert?.disabled).toBe(true);
+  empty.view.onunload();
+
+  const { container, view } = makeView([
+   { file: { path: 'a.md', basename: 'a', extension: 'md' }, getValue: () => 'todo' },
+   { file: { path: 'b.md', basename: 'b', extension: 'md' }, getValue: () => 'done' },
+  ], 0);
+  const firstCheckbox = container.querySelector<HTMLInputElement>('tbody input[type="checkbox"]');
+  firstCheckbox!.checked = true;
+  firstCheckbox!.dispatchEvent(new Event('change'));
+  const invertBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Invert selection');
+  expect(invertBtn?.disabled).toBe(false);
+  invertBtn!.click();
+  const rows = Array.from(container.querySelectorAll('tbody tr'));
+  expect(rows[0]?.getAttribute('aria-selected')).toBe('false');
+  expect(rows[1]?.getAttribute('aria-selected')).toBe('true');
+  expect(container.querySelector('.bme-toolbar span')?.textContent).toBe('1 of 2 selected');
   view.onunload();
  });
 

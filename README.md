@@ -14,7 +14,7 @@ Mark projects done, add a tag to notes that already have tags, rename one tag in
 
 <img src="https://raw.githubusercontent.com/theluckystrike/bases-multi-edit/HEAD/docs/bases-multi-edit.gif" alt="Select rows, preview an edit, apply it, and undo" width="720">
 
-Choose the Multi-row edit view in a Base. It shows a table with the query's filters, sorting, and visible columns. Check rows or use Select visible to select all rows of the view, then choose Edit selected.
+Choose the Multi-row edit view in a Base. It shows a table with the query's filters, sorting, and visible columns. Check rows, use Select visible to pick every row in the view, or use Invert selection to flip checked and unchecked visible rows in one click, then choose Edit selected.
 
 Selection lasts while the view is open. When a query update hides a row, that row leaves the selection. Only Markdown notes appear as rows. The view flattens grouped results into one list.
 

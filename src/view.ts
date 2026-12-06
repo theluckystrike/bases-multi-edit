@@ -5,6 +5,11 @@ import { previewChanges, FIND_DESCRIPTION, FRONTMATTER_WARNING, VALUE_DESCRIPTIO
 import { isPro, proNotice, SAVE_LEAD } from './pro';
 export const VIEW_ID = 'bases-multi-edit';
 export function pruneSelection(selected: Set<string>, visible: string[]): void { const allowed = new Set(visible); for (const path of selected) if (!allowed.has(path)) selected.delete(path); }
+export function invertSelection(selected: Set<string>, visible: string[]): void {
+	const previous = new Set(selected);
+	selected.clear();
+	for (const path of visible) if (!previous.has(path)) selected.add(path);
+}
 export function applyRangeSelection(selected: Set<string>, visible: string[], anchor: string | null, target: string, checked: boolean): void {
 	const targetIndex = visible.indexOf(target);
 	const anchorIndex = anchor ? visible.indexOf(anchor) : -1;
@@ -44,6 +49,9 @@ export class EditView extends BasesView {
 		const selectAll = bar.createEl('button', { text: 'Select visible', type: 'button' });
 		selectAll.disabled = rows.length === 0 || this.selected.size === rows.length;
 		selectAll.onclick = () => { rows.forEach(e => this.selected.add(e.file.path)); this.render(); };
+		const invert = bar.createEl('button', { text: 'Invert selection', type: 'button' });
+		invert.disabled = rows.length === 0;
+		invert.onclick = () => { invertSelection(this.selected, visiblePaths); this.lastAnchorPath = null; this.render(); };
 		const clear = bar.createEl('button', { text: 'Clear', type: 'button' });
 		clear.disabled = !this.selected.size;
 		clear.onclick = () => { this.selected.clear(); this.lastAnchorPath = null; this.render(); };
@@ -74,6 +82,7 @@ export class EditView extends BasesView {
 			edit.disabled = !this.selected.size;
 			clear.disabled = !this.selected.size;
 			selectAll.disabled = rows.length === 0 || this.selected.size === rows.length;
+			invert.disabled = rows.length === 0;
 			undo.disabled = !this.plugin.history.length || this.plugin.busy;
 		};
 		if (rows.length === 0) {
