@@ -39,7 +39,7 @@ export class EditView extends BasesView {
 		pruneSelection(this.selected, visiblePaths);
 		if (this.lastAnchorPath && !visiblePaths.includes(this.lastAnchorPath)) this.lastAnchorPath = null;
 		this.root.empty();
-		const bar = this.root.createDiv({ cls: 'bme-toolbar' });
+		const bar = this.root.createDiv({ cls: 'bme-toolbar', attr: { role: 'toolbar', 'aria-label': 'Bulk edit actions' } });
 		const count = bar.createSpan({ text: `${this.selected.size} of ${rows.length} selected`, attr: { 'aria-live': 'polite' } });
 		const selectAll = bar.createEl('button', { text: 'Select visible', type: 'button' });
 		selectAll.disabled = rows.length === 0 || this.selected.size === rows.length;
@@ -51,13 +51,22 @@ export class EditView extends BasesView {
 		edit.disabled = !this.selected.size;
 		edit.onclick = () => new EditModal(this.app, this.plugin, [...this.selected], () => (this.data?.data ?? []).map(e => e.file.path)).open();
 		const undo = bar.createEl('button', { text: 'Undo last batch', type: 'button' });
-		undo.onclick = async () => { await this.plugin.undo(); };
+		undo.disabled = !this.plugin.history.length || this.plugin.busy;
+		undo.onclick = async () => {
+			if (undo.disabled) return;
+			undo.disabled = true;
+			try {
+				await this.plugin.undo();
+			} finally {
+				undo.disabled = !this.plugin.history.length || this.plugin.busy;
+			}
+		};
 		this.root.createEl('p', { cls: 'bme-hint', text: 'Selection stays in this view. Shift-click selects a range. The current query supplies filters and sort. File and formula columns are read-only.' });
 		const table = this.root.createEl('table');
 		const head = table.createEl('thead').createEl('tr');
 		const columns = this.config.getOrder() ?? [];
-		head.createEl('th', { text: 'Select' }); head.createEl('th', { text: 'Note' });
-		for (const col of columns) head.createEl('th', { text: this.config.getDisplayName(col) });
+		head.createEl('th', { text: 'Select', attr: { scope: 'col' } }); head.createEl('th', { text: 'Note', attr: { scope: 'col' } });
+		for (const col of columns) head.createEl('th', { text: this.config.getDisplayName(col), attr: { scope: 'col' } });
 		const body = table.createEl('tbody');
 		const rowRefs: Array<{ path: string; row: HTMLTableRowElement; checkbox: HTMLInputElement }> = [];
 		const syncToolbar = () => {
@@ -65,11 +74,16 @@ export class EditView extends BasesView {
 			edit.disabled = !this.selected.size;
 			clear.disabled = !this.selected.size;
 			selectAll.disabled = rows.length === 0 || this.selected.size === rows.length;
+			undo.disabled = !this.plugin.history.length || this.plugin.busy;
 		};
+		if (rows.length === 0) {
+			const emptyRow = body.createEl('tr', { cls: 'bme-empty-row' });
+			emptyRow.createEl('td', { text: 'No Markdown notes match this query.', attr: { colspan: String(columns.length + 2) } });
+		}
 		for (const entry of rows) {
 			const row = body.createEl('tr');
 			const checkbox = row.createEl('td').createEl('input', { type: 'checkbox' });
-			checkbox.checked = this.selected.has(entry.file.path); row.toggleClass('bme-selected', checkbox.checked); checkbox.setAttribute('aria-label', `Select ${entry.file.path}`);
+			checkbox.checked = this.selected.has(entry.file.path); row.toggleClass('bme-selected', checkbox.checked); row.setAttribute('aria-selected', String(checkbox.checked)); checkbox.setAttribute('aria-label', `Select ${entry.file.path}`);
 			rowRefs.push({ path: entry.file.path, row, checkbox });
 			let shiftClick = false;
 			checkbox.addEventListener('click', (evt) => { shiftClick = evt.shiftKey; });
@@ -80,9 +94,11 @@ export class EditView extends BasesView {
 						const on = this.selected.has(ref.path);
 						ref.checkbox.checked = on;
 						ref.row.toggleClass('bme-selected', on);
+						ref.row.setAttribute('aria-selected', String(on));
 					}
 				} else {
 					row.toggleClass('bme-selected', checkbox.checked);
+					row.setAttribute('aria-selected', String(checkbox.checked));
 					if (checkbox.checked) this.selected.add(entry.file.path); else this.selected.delete(entry.file.path);
 				}
 				shiftClick = false;
@@ -106,11 +122,19 @@ export class EditModal extends Modal {
 		const invalidate = () => { this.revision++; preview.empty(); };
 		new Setting(this.contentEl).setName('Property').setDesc('Top-level note property only.').addText(t => t.setValue(this.action.property).onChange(v => { this.action.property = v; invalidate(); }));
 		let find: Setting | null = null;
-		new Setting(this.contentEl).setName('Operation').addDropdown(d => d.addOptions({ set: 'Set value', append: 'Append list items', 'remove-items': 'Remove list items', 'replace-items': 'Replace list items', 'remove-property': 'Remove property' }).setValue(this.action.operation).onChange(v => { this.action.operation = v as Action['operation']; find?.settingEl.toggle(v === 'replace-items'); invalidate(); }));
-		new Setting(this.contentEl).setName('Value type').addDropdown(d => d.addOptions({ text: 'Text', number: 'Number', checkbox: 'Checkbox', list: 'List (JSON)' }).setValue(this.action.type).onChange(v => { this.action.type = v as Action['type']; invalidate(); }));
+		let valueType: Setting | null = null;
+		let valueField: Setting | null = null;
+		const syncFieldVisibility = (operation: Action['operation']) => {
+			find?.settingEl.toggle(operation === 'replace-items');
+			const needsValue = operation !== 'remove-property';
+			valueType?.settingEl.toggle(needsValue);
+			valueField?.settingEl.toggle(needsValue);
+		};
+		new Setting(this.contentEl).setName('Operation').addDropdown(d => d.addOptions({ set: 'Set value', append: 'Append list items', 'remove-items': 'Remove list items', 'replace-items': 'Replace list items', 'remove-property': 'Remove property' }).setValue(this.action.operation).onChange(v => { this.action.operation = v as Action['operation']; syncFieldVisibility(this.action.operation); invalidate(); }));
+		valueType = new Setting(this.contentEl).setName('Value type').addDropdown(d => d.addOptions({ text: 'Text', number: 'Number', checkbox: 'Checkbox', list: 'List (JSON)' }).setValue(this.action.type).onChange(v => { this.action.type = v as Action['type']; invalidate(); }));
 		find = new Setting(this.contentEl).setName('Find items').setDesc(FIND_DESCRIPTION).addText(t => t.setPlaceholder('["draft"]').setValue(this.action.find ?? '').onChange(v => { this.action.find = v; invalidate(); }));
-		find.settingEl.toggle(this.action.operation === 'replace-items');
-		new Setting(this.contentEl).setName('Value').setDesc(VALUE_DESCRIPTION).addTextArea(t => t.setValue(this.action.input).onChange(v => { this.action.input = v; invalidate(); }));
+		valueField = new Setting(this.contentEl).setName('Value').setDesc(VALUE_DESCRIPTION).addTextArea(t => t.setValue(this.action.input).onChange(v => { this.action.input = v; invalidate(); }));
+		syncFieldVisibility(this.action.operation);
 		// A free user sees Save action and, after a lapsed sponsorship, the saved actions. A select shows the Pro notice.
 		if (isPro() || this.plugin.settings.actions.length) {
 			new Setting(this.contentEl).setName('Saved action').addDropdown(d => { d.addOption('', 'Choose an action'); this.plugin.settings.actions.forEach((a, i) => { d.addOption(String(i), `${a.operation} ${a.property}: ${a.find ? `${a.find} to ` : ''}${a.input}`); }); d.onChange(v => { if (!isPro()) { d.setValue(''); proNotice(SAVE_LEAD); return; } const a = this.plugin.settings.actions[Number(v)]; if (v !== '' && a) { this.action = { ...a }; this.revision++; this.form(); } }); });

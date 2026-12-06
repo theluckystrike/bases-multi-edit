@@ -1,9 +1,9 @@
 {
 	"id": "bases-multi-edit",
 	"name": "Bases Multi-Row Edit",
-	"version": "1.3.13",
+	"version": "1.3.14",
 	"changes": [
-		"Added Shift-click range selection for table checkboxes, live selection count announcements, smart Clear and Select visible disabled states, and singular modal title grammar."
+		"Added toolbar accessibility roles, disabled Undo when no batch is queued, added an empty-query message with row aria-selected and column header scopes, and hid unused Value fields when removing a property."
 	],
 	"tip": "To rename a tag on many notes, choose Replace list items, put the old tag in Find items and the new tag in Value.",
 	"thanks": "Hi, I am Michael, a solo developer in Poland. Bases Multi-Row Edit is one of over 100 small plugins that I make. Thank you for using it with Bases.",
